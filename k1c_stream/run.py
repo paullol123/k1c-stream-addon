@@ -23,7 +23,7 @@ RES = (OPTS.get("resolution") or "").strip()
 RATE = int(OPTS["bitrate_kbps"])
 STOP_DELAY = int(OPTS["stop_delay_min"]) * 60
 
-OUTPUT_FPS = 5  # Kamera liefert schwankend 1-12 fps, daher gleichmaessig auf 5 fps bringen
+OUTPUT_FPS = int(OPTS.get("output_fps", 3))  # gleichmaessige Ausgabe-Bildrate; passend zur Rechenleistung waehlen
 STALL_SECONDS = 20  # so lange ohne neue Daten von ffmpeg => Stream neu starten
 SUMMARY_EVERY = 30  # alle 30 s eine Statuszeile ins Protokoll
 PRINTING = {1, 5}  # 1 = druckt, 5 = pausiert
