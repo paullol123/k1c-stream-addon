@@ -13,26 +13,38 @@ OPTS = json.load(open("/data/options.json"))
 PRINTER = OPTS["printer_host"]
 CAMERA = OPTS["camera_url"]
 KEY = OPTS["stream_key"]
+DEST_NAME = OPTS["destination"]
 DEST = {
     "twitch": "rtmp://live.twitch.tv/app",
     "youtube": "rtmp://a.rtmp.youtube.com/live2",
-}[OPTS["destination"]]
+}[DEST_NAME]
 RADIO = (OPTS.get("radio_url") or "").strip()
 RES = (OPTS.get("resolution") or "").strip()
 RATE = int(OPTS["bitrate_kbps"])
 STOP_DELAY = int(OPTS["stop_delay_min"]) * 60
 
-OUTPUT_FPS = 5  # Kamera liefert nur ca. 1-2 fps, daher gleichmaessig auf 5 fps bringen
+OUTPUT_FPS = 5  # Kamera liefert schwankend 1-12 fps, daher gleichmaessig auf 5 fps bringen
+STALL_SECONDS = 20  # so lange ohne neue Daten von ffmpeg => Stream neu starten
+SUMMARY_EVERY = 30  # alle 30 s eine Statuszeile ins Protokoll
 PRINTING = {1, 5}  # 1 = druckt, 5 = pausiert
 STATE_NAMES = {0: "gestoppt", 1: "druckt", 2: "fertig", 3: "fehlgeschlagen", 4: "abgebrochen", 5: "pausiert"}
 
 state = {}
 lock = threading.Lock()
 proc = None
+started_at = 0.0
+last_progress_change = 0.0
+last_summary = 0.0
+latest = {}  # letzte Fortschrittswerte von ffmpeg (-progress)
 
 
 def log(*args):
     print(time.strftime("%H:%M:%S"), *args, flush=True)
+
+
+def redact(text):
+    """Stream-Schluessel aus Log-Zeilen entfernen."""
+    return text.replace(KEY, "***") if KEY else text
 
 
 def resolve_radio(url):
@@ -57,9 +69,10 @@ def build_cmd():
         except Exception as e:
             log("Radio-URL konnte nicht geladen werden, Stream ohne Ton:", e)
 
-    cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin",
+    cmd = ["ffmpeg", "-hide_banner", "-loglevel", "warning", "-nostdin",
+           "-progress", "pipe:1", "-nostats",
            "-use_wallclock_as_timestamps", "1",
-           "-rw_timeout", "10000000",  # 10 s ohne Bild: ffmpeg beenden, Add-on startet neu
+           "-rw_timeout", "10000000",  # 10 s ohne Bild: ffmpeg beenden
            "-i", CAMERA]
     if radio:
         # fehlerhafte Audio-Pakete ueberspringen, sonst haengt ffmpeg am Ton
@@ -84,12 +97,58 @@ def build_cmd():
     return cmd
 
 
+def read_stderr(p):
+    """ffmpeg-Meldungen ins Add-on-Protokoll schreiben."""
+    for line in p.stderr:
+        line = line.rstrip()
+        if line:
+            log("ffmpeg:", redact(line))
+
+
+def read_progress(p):
+    """Fortschritt von ffmpeg lesen und merken, um Haenger zu erkennen."""
+    global last_progress_change
+    block = {}
+    for line in p.stdout:
+        if "=" not in line:
+            continue
+        k, v = line.strip().split("=", 1)
+        block[k] = v
+        if k == "progress":
+            with lock:
+                if block.get("out_time_us") != latest.get("out_time_us"):
+                    last_progress_change = time.time()
+                latest.update(block)
+            block = {}
+
+
+def report():
+    with lock:
+        p = dict(latest)
+    if not p:
+        return
+    log(f"Stream-Status: Bilder={p.get('frame')} fps={p.get('fps')} speed={p.get('speed')} "
+        f"bitrate={p.get('bitrate')} dup={p.get('dup_frames')} drop={p.get('drop_frames')} "
+        f"laeuft={int(time.time() - started_at)} s")
+
+
 def start():
-    global proc
+    global proc, started_at, last_progress_change
     if proc and proc.poll() is None:
         return
-    log("Starte Stream")  # Schluessel wird bewusst nicht ins Log geschrieben
-    proc = subprocess.Popen(build_cmd(), stdin=subprocess.DEVNULL)
+    if proc is not None:
+        log(f"ffmpeg wurde beendet, Exit-Code {proc.returncode}, starte neu")
+    with lock:
+        latest.clear()
+    last_progress_change = time.time()
+    log(f"Starte Stream: Ziel {DEST_NAME}, {RATE} kbit/s, Aufloesung {RES or 'Original'}, "
+        f"{'mit Radio' if RADIO else 'ohne Ton'}")  # Schluessel wird nicht geloggt
+    proc = subprocess.Popen(build_cmd(), stdin=subprocess.DEVNULL,
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                            text=True, encoding="utf-8", errors="replace")
+    started_at = time.time()
+    threading.Thread(target=read_stderr, args=(proc,), daemon=True).start()
+    threading.Thread(target=read_progress, args=(proc,), daemon=True).start()
 
 
 def stop():
@@ -134,18 +193,32 @@ def websocket_loop():
 
 
 def control_loop():
+    global last_summary
     idle_since = None
+    last_printer_state = None
     while True:
         with lock:
             st = state.get("state")
         if st is None:
             time.sleep(5)
             continue
+        if st != last_printer_state:
+            log(f"Drucker-Status: {STATE_NAMES.get(st, st)} ({st})")
+            last_printer_state = st
+
+        running = proc is not None and proc.poll() is None
         if st in PRINTING:
             idle_since = None
-            if proc is None or proc.poll() is not None:
+            if not running:
                 start()
-        elif proc and proc.poll() is None:
+            elif time.time() - last_progress_change > STALL_SECONDS:
+                log(f"WARNUNG: keine neuen Daten von ffmpeg seit {STALL_SECONDS} s, starte Stream neu")
+                stop()
+                start()
+            elif time.time() - last_summary > SUMMARY_EVERY:
+                report()
+                last_summary = time.time()
+        elif running:
             if idle_since is None:
                 idle_since = time.time()
                 log(f"Drucker ist {STATE_NAMES.get(st, st)}, Stream endet in {STOP_DELAY // 60} min")
