@@ -1,5 +1,6 @@
 """K1C Stream Add-on: startet den Kamera-Stream, solange der Creality K1C druckt."""
 import json
+import os
 import signal
 import subprocess
 import sys
@@ -22,6 +23,9 @@ RADIO = (OPTS.get("radio_url") or "").strip()
 RES = (OPTS.get("resolution") or "").strip()
 RATE = int(OPTS["bitrate_kbps"])
 STOP_DELAY = int(OPTS["stop_delay_min"]) * 60
+OVERLAY = bool(OPTS.get("overlay", True))
+OVERLAY_FILE = "/tmp/k1c_overlay.txt"
+FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
 
 X264_PRESET = OPTS.get("x264_preset", "veryfast")
 OUTPUT_FPS = int(OPTS.get("output_fps", 3))  # gleichmaessige Ausgabe-Bildrate; passend zur Rechenleistung waehlen
@@ -91,6 +95,10 @@ def build_cmd():
     if RES and "x" in RES:
         w, h = RES.lower().split("x", 1)
         filters.append(f"scale={w}:{h}:force_original_aspect_ratio=decrease")
+    if OVERLAY:
+        filters.append(f"drawtext=fontfile={FONT}:textfile={OVERLAY_FILE}:reload=1:expansion=none"
+                       ":fontsize=22:fontcolor=white:box=1:boxcolor=black@0.55:boxborderw=10"
+                       ":x=20:y=h-th-20")
 
     cmd += ["-vf", ",".join(filters),
             "-c:v", "libx264", "-preset", X264_PRESET,  # ultrafast = wenig CPU, schlechtere Qualitaet
@@ -98,6 +106,44 @@ def build_cmd():
             "-pix_fmt", "yuv420p", "-g", str(OUTPUT_FPS * 2),
             "-f", "flv", f"{DEST}/{KEY}"]
     return cmd
+
+
+def _num(value, default=0.0):
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def overlay_text():
+    """Text fuer das Bild-Overlay aus dem Druckerstatus bauen (leer, wenn nicht gedruckt wird)."""
+    with lock:
+        s = dict(state)
+    if s.get("state") not in PRINTING:
+        return ""
+    name = (s.get("printFileName") or "").split("/")[-1].replace(".gcode", "")
+    progress = int(_num(s.get("printProgress")))
+    left_min = int(_num(s.get("printLeftTime")) // 60)
+    hours, mins = divmod(left_min, 60)
+    rest = f"{hours} h {mins:02d} min" if hours else f"{mins} min"
+    layer = int(_num(s.get("layer")))
+    total = int(_num(s.get("TotalLayer")))
+    nozzle = _num(s.get("nozzleTemp"))
+    nozzle_t = int(_num(s.get("targetNozzleTemp")))
+    bed = _num(s.get("bedTemp0"))
+    bed_t = int(_num(s.get("targetBedTemp0")))
+    return (f"{name}   {progress} %   Rest {rest}\n"
+            f"Schicht {layer}/{total}   Duese {nozzle:.0f}/{nozzle_t} C   Bett {bed:.0f}/{bed_t} C\n")
+
+
+def overlay_loop():
+    """Schreibt alle 2 s den Overlay-Text; ffmpeg liest die Datei laufend neu."""
+    while True:
+        tmp = OVERLAY_FILE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write(overlay_text())
+        os.replace(tmp, OVERLAY_FILE)
+        time.sleep(2)
 
 
 def read_stderr(p):
@@ -239,6 +285,7 @@ def on_term(*_):
 if __name__ == "__main__":
     signal.signal(signal.SIGTERM, on_term)
     threading.Thread(target=websocket_loop, daemon=True).start()
+    threading.Thread(target=overlay_loop, daemon=True).start()
     try:
         control_loop()
     finally:
