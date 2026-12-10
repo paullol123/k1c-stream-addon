@@ -1,0 +1,28 @@
+name: K1C Stream
+version: "1.0.0"
+slug: k1c_stream
+description: Streamt die Kamera des Creality K1C automatisch, solange der Drucker druckt.
+arch:
+  - amd64
+  - aarch64
+startup: application
+boot: auto
+init: false
+options:
+  printer_host: "192.168.1.100"
+  camera_url: "http://192.168.1.100:8080/?action=stream"
+  destination: "twitch"
+  stream_key: ""
+  radio_url: ""
+  resolution: "1280x720"
+  bitrate_kbps: 1000
+  stop_delay_min: 5
+schema:
+  printer_host: str
+  camera_url: str
+  destination: list(twitch|youtube)
+  stream_key: password
+  radio_url: str?
+  resolution: str?
+  bitrate_kbps: int(300,8000)
+  stop_delay_min: int(0,120)
