@@ -62,7 +62,10 @@ def build_cmd():
            "-rw_timeout", "10000000",  # 10 s ohne Bild: ffmpeg beenden, Add-on startet neu
            "-i", CAMERA]
     if radio:
+        # fehlerhafte Audio-Pakete ueberspringen, sonst haengt ffmpeg am Ton
         cmd += ["-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_delay_max", "5",
+                "-fflags", "+discardcorrupt", "-err_detect", "ignore_err",
+                "-rw_timeout", "10000000",
                 "-i", radio, "-map", "0:v:0", "-map", "1:a:0",
                 "-c:a", "aac", "-b:a", "128k", "-ar", "44100"]
     else:

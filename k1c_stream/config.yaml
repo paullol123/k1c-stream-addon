@@ -1,5 +1,5 @@
 name: K1C Stream
-version: "1.0.1"
+version: "1.0.2"
 slug: k1c_stream
 description: Streamt die Kamera des Creality K1C automatisch, solange der Drucker druckt.
 arch:
