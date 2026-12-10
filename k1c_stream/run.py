@@ -58,7 +58,9 @@ def build_cmd():
             log("Radio-URL konnte nicht geladen werden, Stream ohne Ton:", e)
 
     cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin",
-           "-use_wallclock_as_timestamps", "1", "-i", CAMERA]
+           "-use_wallclock_as_timestamps", "1",
+           "-rw_timeout", "10000000",  # 10 s ohne Bild: ffmpeg beenden, Add-on startet neu
+           "-i", CAMERA]
     if radio:
         cmd += ["-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_delay_max", "5",
                 "-i", radio, "-map", "0:v:0", "-map", "1:a:0",
