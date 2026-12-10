@@ -1,8 +1,9 @@
 ARG BUILD_FROM
 FROM $BUILD_FROM
 
-RUN apk add --no-cache ffmpeg py3-pip \
-    && pip3 install --no-cache-dir websocket-client
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ffmpeg python3 python3-websocket \
+    && rm -rf /var/lib/apt/lists/*
 
 COPY run.py /run.py
 RUN chmod a+x /run.py
