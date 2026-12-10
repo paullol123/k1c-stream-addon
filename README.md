@@ -18,6 +18,6 @@ Streamt die Kamera eines Creality K1C automatisch zu Twitch oder YouTube, solang
 
 ## Hinweise
 
-- Die Kamera des K1C liefert nur ca. 1–2 Bilder pro Sekunde. Das Add-on sendet mit 5 fps.
+
 - Der Stream-Schlüssel wird nicht ins Log geschrieben.
 - Der Druckstatus kommt über den WebSocket des Druckers (Port 9999).
