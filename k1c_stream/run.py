@@ -73,12 +73,14 @@ def build_cmd():
            "-progress", "pipe:1", "-nostats",
            "-use_wallclock_as_timestamps", "1",
            "-rw_timeout", "10000000",  # 10 s ohne Bild: ffmpeg beenden
+           "-thread_queue_size", "1024",
            "-i", CAMERA]
     if radio:
         # fehlerhafte Audio-Pakete ueberspringen, sonst haengt ffmpeg am Ton
         cmd += ["-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_delay_max", "5",
                 "-fflags", "+discardcorrupt", "-err_detect", "ignore_err",
                 "-rw_timeout", "10000000",
+                "-thread_queue_size", "1024",
                 "-i", radio, "-map", "0:v:0", "-map", "1:a:0",
                 "-c:a", "aac", "-b:a", "128k", "-ar", "44100"]
     else:
@@ -90,7 +92,7 @@ def build_cmd():
         filters.append(f"scale={w}:{h}:force_original_aspect_ratio=decrease")
 
     cmd += ["-vf", ",".join(filters),
-            "-c:v", "libx264", "-preset", "veryfast",
+            "-c:v", "libx264", "-preset", "ultrafast",  # wenig Rechenlast auf schwachen Geraeten
             "-b:v", f"{RATE}k", "-maxrate", f"{RATE}k", "-bufsize", f"{RATE * 2}k",
             "-pix_fmt", "yuv420p", "-g", str(OUTPUT_FPS * 2),
             "-f", "flv", f"{DEST}/{KEY}"]
