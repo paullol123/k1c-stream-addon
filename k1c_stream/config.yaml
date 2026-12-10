@@ -1,5 +1,5 @@
 ﻿name: K1C Stream
-version: "1.0.6"
+version: "1.0.7"
 slug: k1c_stream
 description: Streamt die Kamera des Creality K1C automatisch, solange der Drucker druckt.
 arch:
@@ -18,6 +18,7 @@ options:
   bitrate_kbps: 1000
   stop_delay_min: 5
   output_fps: 3
+  x264_preset: "veryfast"
 schema:
   printer_host: str
   camera_url: str
@@ -28,4 +29,5 @@ schema:
   bitrate_kbps: int(300,8000)
   stop_delay_min: int(0,120)
   output_fps: int(1,15)
+  x264_preset: list(ultrafast|superfast|veryfast|faster|fast|medium)
 

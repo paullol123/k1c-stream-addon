@@ -23,6 +23,7 @@ RES = (OPTS.get("resolution") or "").strip()
 RATE = int(OPTS["bitrate_kbps"])
 STOP_DELAY = int(OPTS["stop_delay_min"]) * 60
 
+X264_PRESET = OPTS.get("x264_preset", "veryfast")
 OUTPUT_FPS = int(OPTS.get("output_fps", 3))  # gleichmaessige Ausgabe-Bildrate; passend zur Rechenleistung waehlen
 STALL_SECONDS = 20  # so lange ohne neue Daten von ffmpeg => Stream neu starten
 SUMMARY_EVERY = 30  # alle 30 s eine Statuszeile ins Protokoll
@@ -92,7 +93,7 @@ def build_cmd():
         filters.append(f"scale={w}:{h}:force_original_aspect_ratio=decrease")
 
     cmd += ["-vf", ",".join(filters),
-            "-c:v", "libx264", "-preset", "ultrafast",  # wenig Rechenlast auf schwachen Geraeten
+            "-c:v", "libx264", "-preset", X264_PRESET,  # ultrafast = wenig CPU, schlechtere Qualitaet
             "-b:v", f"{RATE}k", "-maxrate", f"{RATE}k", "-bufsize", f"{RATE * 2}k",
             "-pix_fmt", "yuv420p", "-g", str(OUTPUT_FPS * 2),
             "-f", "flv", f"{DEST}/{KEY}"]
